@@ -1,0 +1,26 @@
+name: Publish update
+
+# NUEVO. Cuando publicas el release (release.yml lo deja en BORRADOR y tú le das
+# a "Publish release" en GitHub), el VPS descarga los instaladores y el latest.json
+# y los sirve en https://me.jonaykb.com/launcher/ para el auto-updater de Tauri.
+# Sustituye a lanzar /opt/fetch-launcher-update.sh a mano.
+# (Además borra del VPS los instaladores de versiones anteriores.)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clave SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_DEPLOY_KEY }}" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Publicar actualización en me.jonaykb.com/launcher
+        run: ssh -i ~/.ssh/deploy deploy@${{ vars.VPS_HOST }} release launcher

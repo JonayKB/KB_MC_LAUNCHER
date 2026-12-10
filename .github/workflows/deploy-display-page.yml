@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SITE_URL: https://kb-launcher.jonaykb.com
-      DEPLOY_PATH: /var/www/kb-launcher
     steps:
       - uses: actions/checkout@v4
 
@@ -29,26 +28,21 @@ jobs:
           sed -i -E "s/\.(js|css)\?v=[A-Za-z0-9]+/.\1?v=${VERSION}/g" display-page/index.html
           grep -n "?v=" display-page/index.html
 
+      # CAMBIO: antes rsync a serverkb con usuario/puerto propios. Ahora el VPS con la
+      # clave de despliegue (solo puede lanzar kb-deploy).
       - name: Set up SSH
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "${{ secrets.VPS_DEPLOY_KEY }}" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
-      # assets/ (logo, captura, vídeos) solo existe en el servidor: no se toca.
+      # Se manda la web entera y en el VPS se cambia de golpe.
+      # assets/ (logo, captura, vídeos) solo existe en el servidor: kb-deploy la conserva.
       - name: Upload files
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
-          rsync -rvz --checksum --exclude 'assets/' \
-            -e "ssh -i ~/.ssh/id_deploy -p ${DEPLOY_PORT:-22} -o StrictHostKeyChecking=yes" \
-            display-page/ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/"
+          tar -C display-page --exclude='assets' -cf - . \
+            | ssh -i ~/.ssh/deploy deploy@${{ vars.VPS_HOST }} static kb-launcher
 
       - name: Verify deployment
         run: |
