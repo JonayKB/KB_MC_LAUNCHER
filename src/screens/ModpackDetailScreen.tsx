@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { ModpackEntry, ModpackVersion, LOADER_LABELS, endTime, formatCountdown, formatReleaseDate, nextDeadline, releaseTime, resolveLoader } from "../types/modpack";
+import { ModpackEntry, ModpackVersion, LOADER_LABELS, earlyAccessTime, endTime, formatCountdown, formatReleaseDate, nextDeadline, releasePhase, releaseTime, resolveLoader } from "../types/modpack";
 import { fetchModpackIndex, fetchModpackVersion } from "../repositories/ModpackRepository";
 import { useNow } from "../hooks/useNow";
 import { detail, loading } from "../styles/modpackDetailStyles";
@@ -51,11 +51,15 @@ export default function ModpackDetailScreen() {
             .finally(() => setIndexChecked(true));
     }, [id]);
     const releaseAt = entry ? releaseTime(entry) : null;
+    const earlyAt = entry ? earlyAccessTime(entry) : null;
     const now = useNow(entry ? nextDeadline([entry]) : null, true);
     const endAt = entry ? endTime(entry) : null;
     const ended = endAt !== null && endAt <= now;
-    const upcoming = !ended && releaseAt !== null && releaseAt > now;
-    // Antes de abrir y después de cerrar no hay servidor al que entrar ni estado que mostrar
+    const phase = !entry || ended ? 'open' : releasePhase(entry, now);
+    const upcoming = phase === 'locked';
+    // Acceso anticipado: se descarga y se entra al servidor, pero este no deja salir del lobby
+    const earlyAccess = phase === 'early';
+    // Antes del acceso anticipado y después de cerrar no hay servidor al que entrar ni estado que mostrar
     const serverAddress = (!ended && !upcoming && entry?.server_address?.trim()) || null;
     const { status: serverStatus, stats: playerStats } = useServerData(serverAddress, activeAccount?.username ?? null, playing);
     // Fetch modpack data
@@ -261,7 +265,7 @@ export default function ModpackDetailScreen() {
         },
     ];
 
-    // Antes de la fecha no se puede instalar ni actualizar; jugar sí, si ya estaba instalado
+    // Antes del acceso anticipado no se puede instalar ni actualizar; jugar sí, si ya estaba instalado
     const blockedByRelease = upcoming && (!isInstalled || needsUpdate);
 
     // Mientras no se sepa la fecha de lanzamiento no se deja instalar
@@ -272,7 +276,7 @@ export default function ModpackDetailScreen() {
     const canJoin = !!serverAddress && isInstalled && !needsUpdate;
 
     const playButtonLabel = () => {
-        if (blockedByRelease && releaseAt !== null) return `Disponible en ${formatCountdown(releaseAt - now)}`;
+        if (blockedByRelease && earlyAt !== null) return `Acceso anticipado en ${formatCountdown(earlyAt - now)}`;
         if (installing && job?.isUninstall) return 'Desinstalando...';
         if (installing) return `${job?.isUpdate ? 'Actualizando' : 'Instalando'}... ${job?.progress.percent ?? 0}%`;
         if (anyInstalling) return 'Otra instalación en curso';
@@ -304,7 +308,12 @@ export default function ModpackDetailScreen() {
                                 <span style={detail.metaTag}>MC {modpack.minecraftVersion}</span>
                                 <span style={detail.metaTag}>{LOADER_LABELS[loaderInfo.loader]} {loaderInfo.loaderVersion}</span>
                                 <span style={detail.metaTag}>v{modpack.version}</span>
-                                {upcoming && releaseAt !== null && (
+                                {upcoming && earlyAt !== null && (
+                                    <span style={{ ...detail.metaTag, color: 'var(--accent)' }}>
+                                        Acceso anticipado: {formatReleaseDate(earlyAt)}
+                                    </span>
+                                )}
+                                {(upcoming || earlyAccess) && releaseAt !== null && (
                                     <span style={{ ...detail.metaTag, color: 'var(--accent)' }}>
                                         Lanzamiento: {formatReleaseDate(releaseAt)}
                                     </span>
@@ -321,6 +330,13 @@ export default function ModpackDetailScreen() {
                                 )}
                             </div>
                             {serverAddress && <ServerStrip address={serverAddress} status={serverStatus} />}
+                            {earlyAccess && releaseAt !== null && (
+                                <div style={detail.endedNotice} role="status">
+                                    <strong style={{ color: '#fff' }}>Acceso anticipado.</strong>{' '}
+                                    Ya puedes descargar el modpack y entrar al servidor para probarlo, pero no podrás
+                                    salir del lobby hasta que abra en {formatCountdown(releaseAt - now)} ({formatReleaseDate(releaseAt)}).
+                                </div>
+                            )}
                             {ended && (
                                 <div style={detail.endedNotice} role="status">
                                     <strong style={{ color: '#fff' }}>Este servidor ya está cerrado.</strong>{' '}

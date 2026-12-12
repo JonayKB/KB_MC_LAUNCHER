@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ModpackEntry, ModpackIndex } from "../types";
-import { formatReleaseDate, isEnded, nextDeadline, releaseTime } from "../types/modpack";
+import { earlyAccessTime, formatReleaseDate, isEnded, nextDeadline, releasePhase, releaseTime } from "../types/modpack";
 import { useNow } from "../hooks/useNow";
 import { fetchModpackIndex } from "../repositories/ModpackRepository";
 import { navbar, item, settings } from "../styles/navbarStyles";
@@ -125,11 +125,15 @@ export default function NavbarComponent() {
                     modpacks.map((modpack: ModpackEntry) => {
                         const isActive = location.pathname === `/modpacks/${modpack.id}`;
                         const releaseAt = releaseTime(modpack);
+                        const earlyAt = earlyAccessTime(modpack);
                         const ended = isEnded(modpack, now);
-                        const upcoming = !ended && releaseAt !== null && releaseAt > now;
+                        const phase = ended ? 'open' : releasePhase(modpack, now);
+                        const upcoming = phase === 'locked';
+                        const earlyAccess = phase === 'early';
                         let title = modpack.name;
                         if (ended) title = `${modpack.name} · servidor terminado`;
-                        else if (upcoming) title = `${modpack.name} · disponible el ${formatReleaseDate(releaseAt)}`;
+                        else if (upcoming) title = `${modpack.name} · acceso anticipado el ${formatReleaseDate(earlyAt!)}`;
+                        else if (earlyAccess) title = `${modpack.name} · acceso anticipado, abre el ${formatReleaseDate(releaseAt!)}`;
                         return (
                             <a
                                 key={modpack.id}
@@ -157,7 +161,10 @@ export default function NavbarComponent() {
                                 <span style={item.nameCol(expanded)}>
                                     <span style={item.name(expanded, isActive)}>{modpack.name}</span>
                                     {upcoming && expanded && (
-                                        <span style={item.releaseHint}>Disponible el {formatReleaseDate(releaseAt)}</span>
+                                        <span style={item.releaseHint}>Acceso anticipado el {formatReleaseDate(earlyAt!)}</span>
+                                    )}
+                                    {earlyAccess && expanded && (
+                                        <span style={item.releaseHint}>Acceso anticipado · abre el {formatReleaseDate(releaseAt!)}</span>
                                     )}
                                     {ended && expanded && (
                                         <span style={item.releaseHint}>Servidor terminado</span>

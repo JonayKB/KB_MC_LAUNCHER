@@ -4,8 +4,9 @@ export interface ModpackEntry {
     description: string;
     imageUrl?: string;
     /**
-     * Fecha y hora ISO 8601 a partir de la que se puede descargar,
-     * p. ej. "2026-11-15T18:00:00+01:00". Sin ella, ya está disponible.
+     * Fecha y hora ISO 8601 en que abre el servidor, p. ej. "2026-11-15T18:00:00+01:00".
+     * Sin ella, ya está disponible. Una semana antes empieza el acceso anticipado
+     * (ver EARLY_ACCESS_MS): se puede descargar y entrar al servidor para probar.
      */
     release_date?: string;
     /**
@@ -74,6 +75,29 @@ export function releaseTime(entry: Pick<ModpackEntry, 'id' | 'release_date'>): n
     return parseEntryDate(entry.id, 'release_date', entry.release_date);
 }
 
+/** Antelación del acceso anticipado respecto a release_date */
+export const EARLY_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Momento (epoch ms) en que empieza el acceso anticipado: una semana antes del lanzamiento */
+export function earlyAccessTime(entry: Pick<ModpackEntry, 'id' | 'release_date'>): number | null {
+    const t = releaseTime(entry);
+    return t === null ? null : t - EARLY_ACCESS_MS;
+}
+
+/**
+ * Fase del modpack respecto a su lanzamiento:
+ * - locked: aún no se puede descargar (antes del acceso anticipado)
+ * - early: acceso anticipado, se descarga y se entra al servidor, que abre en releaseAt
+ * - open: lanzado (o sin fecha)
+ */
+export type ReleasePhase = 'locked' | 'early' | 'open';
+
+export function releasePhase(entry: Pick<ModpackEntry, 'id' | 'release_date'>, now = Date.now()): ReleasePhase {
+    const t = releaseTime(entry);
+    if (t === null || t <= now) return 'open';
+    return t - EARLY_ACCESS_MS > now ? 'locked' : 'early';
+}
+
 /** Momento (epoch ms) en que se cierra el servidor, o null si no tiene fin previsto */
 export function endTime(entry: Pick<ModpackEntry, 'id' | 'end_date'>): number | null {
     return parseEntryDate(entry.id, 'end_date', entry.end_date);
@@ -92,15 +116,14 @@ function parseEntryDate(id: string, field: string, value?: string): number | nul
 /** Próximo lanzamiento o cierre pendiente entre varios modpacks, o null si no queda ninguno */
 export function nextDeadline(entries: Pick<ModpackEntry, 'id' | 'release_date' | 'end_date'>[], now = Date.now()): number | null {
     const future = entries
-        .flatMap(e => [releaseTime(e), endTime(e)])
+        .flatMap(e => [earlyAccessTime(e), releaseTime(e), endTime(e)])
         .filter((t): t is number => t !== null && t > now);
     return future.length ? Math.min(...future) : null;
 }
 
-/** Si el modpack todavía no se puede descargar */
+/** Si el modpack todavía no se puede descargar (ni siquiera en acceso anticipado) */
 export function isUpcoming(entry: Pick<ModpackEntry, 'id' | 'release_date'>, now = Date.now()): boolean {
-    const t = releaseTime(entry);
-    return t !== null && t > now;
+    return releasePhase(entry, now) === 'locked';
 }
 
 /** Si el servidor del modpack ya se ha dado por terminado */
