@@ -242,6 +242,23 @@ export const home = {
     zIndex: 1,
   } as S,
 
+  /** Acceso anticipado: ya se puede descargar, pero el servidor aún no ha abierto */
+  earlyBadge: {
+    ...condensedLabel,
+    position: 'absolute',
+    top: '10px',
+    left: '10px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    fontSize: '10px',
+    padding: '3px 8px',
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--warning)',
+    color: '#111',
+    zIndex: 1,
+  } as S,
+
   upcomingCountdown: {
     ...condensedLabel,
     position: 'absolute',

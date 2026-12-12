@@ -9,7 +9,7 @@ import { ModpackOverview, ModpackStatus, useModpackOverview } from "../hooks/use
 import { useGameRunning } from "../hooks/useGameRunning";
 import { ensureModpackSettings, launchModpack } from "../repositories/ModpackActions";
 import { formatTimeAgo, getLastPlayed, getPlayHistory } from "../repositories/PlayHistory";
-import { LOADER_LABELS, endTime, formatCountdown, formatReleaseDate, isEnded, nextDeadline, releaseTime, resolveLoader } from "../types/modpack";
+import { LOADER_LABELS, earlyAccessTime, endTime, formatCountdown, formatReleaseDate, isEnded, nextDeadline, releasePhase, releaseTime, resolveLoader } from "../types/modpack";
 import { useNow } from "../hooks/useNow";
 import type { RecommendedSettings } from "../types/modpackSettings";
 import DiscordCard from "../components/DiscordCard";
@@ -52,11 +52,14 @@ function HeroCard({ item, lastPlayedAt }: Readonly<{ item: ModpackOverview; last
 
     const { entry, latest, status } = item;
     const releaseAt = releaseTime(entry);
+    const earlyAt = earlyAccessTime(entry);
     // Cada segundo, para la cuenta atrás del botón
     const now = useNow(nextDeadline([entry]), true);
     const endAt = endTime(entry);
     const ended = endAt !== null && endAt <= now;
-    const upcoming = !ended && releaseAt !== null && releaseAt > now;
+    const phase = ended ? 'open' : releasePhase(entry, now);
+    const upcoming = phase === 'locked';
+    const earlyAccess = phase === 'early';
     const installingThis = isInstalling && job?.modpackId === latest?.modpackId;
     const image = latest?.images?.[0] ?? entry.imageUrl;
     const loader = latest ? resolveLoader(latest) : null;
@@ -82,19 +85,20 @@ function HeroCard({ item, lastPlayedAt }: Readonly<{ item: ModpackOverview; last
     }
 
     let primaryLabel = 'Instalar';
-    if (upcoming && status !== 'installed') primaryLabel = `Disponible en ${formatCountdown(releaseAt - now)}`;
+    if (upcoming && status !== 'installed') primaryLabel = `Acceso anticipado en ${formatCountdown(earlyAt! - now)}`;
     else if (installingThis && job?.isUninstall) primaryLabel = 'Desinstalando...';
     else if (installingThis) primaryLabel = `${job?.isUpdate ? 'Actualizando' : 'Instalando'}... ${job?.progress.percent ?? 0}%`;
     else if (playing) primaryLabel = 'En juego';
     else if (launching) primaryLabel = 'Lanzando...';
     else if (status === 'installed') primaryLabel = 'Jugar';
     else if (status === 'update-available') primaryLabel = 'Actualizar';
-    // Antes de la fecha no se puede instalar ni actualizar (sí jugar si ya estaba instalado)
+    // Antes del acceso anticipado no se puede instalar ni actualizar (sí jugar si ya estaba instalado)
     const blockedByRelease = upcoming && status !== 'installed';
     const primaryDisabled = !latest || !basePath || isInstalling || playing || launching || blockedByRelease;
 
     let eyebrow = lastPlayedAt ? `Continuar jugando · ${formatTimeAgo(lastPlayedAt)}` : 'Modpack destacado';
-    if (upcoming) eyebrow = `Próximamente · ${formatReleaseDate(releaseAt)}`;
+    if (upcoming) eyebrow = `Próximamente · acceso anticipado el ${formatReleaseDate(earlyAt!)}`;
+    if (earlyAccess) eyebrow = `Acceso anticipado · abre el ${formatReleaseDate(releaseAt!)}`;
     if (ended) eyebrow = `Servidor terminado · ${formatReleaseDate(endAt)}`;
 
     return (
@@ -160,9 +164,12 @@ function ModpackCard({ item, now, onOpen }: Readonly<{ item: ModpackOverview; no
     const [hovered, setHovered] = useState(false);
     const { entry, latest, status } = item;
     const releaseAt = releaseTime(entry);
+    const earlyAt = earlyAccessTime(entry);
     const endAt = endTime(entry);
     const ended = endAt !== null && endAt <= now;
-    const upcoming = !ended && releaseAt !== null && releaseAt > now;
+    const phase = ended ? 'open' : releasePhase(entry, now);
+    const upcoming = phase === 'locked';
+    const earlyAccess = phase === 'early';
     const loader = latest ? resolveLoader(latest) : null;
     return (
         <button
@@ -189,7 +196,19 @@ function ModpackCard({ item, now, onOpen }: Readonly<{ item: ModpackOverview; no
                         </span>
                         <span style={home.upcomingCountdown}>
                             <span style={home.upcomingCountdownLabel}>En</span>
-                            {formatCountdown(releaseAt - now)}
+                            {formatCountdown(earlyAt! - now)}
+                        </span>
+                    </>
+                ) : earlyAccess ? (
+                    <>
+                        <div style={home.upcomingShade} />
+                        <span style={home.earlyBadge}>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M10 2v7.31M14 9.3V2M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0" /></svg>
+                            Acceso anticipado
+                        </span>
+                        <span style={home.upcomingCountdown}>
+                            <span style={home.upcomingCountdownLabel}>Abre en</span>
+                            {formatCountdown(releaseAt! - now)}
                         </span>
                     </>
                 ) : (
@@ -208,7 +227,12 @@ function ModpackCard({ item, now, onOpen }: Readonly<{ item: ModpackOverview; no
                 )}
                 {upcoming && (
                     <span style={home.releaseLine}>
-                        Disponible el {formatReleaseDate(releaseAt)}
+                        Acceso anticipado el {formatReleaseDate(earlyAt!)} · abre el {formatReleaseDate(releaseAt!)}
+                    </span>
+                )}
+                {earlyAccess && (
+                    <span style={home.releaseLine}>
+                        Acceso anticipado · {STATUS_LABELS[status]} · abre el {formatReleaseDate(releaseAt!)}
                     </span>
                 )}
                 {ended && (
@@ -248,7 +272,8 @@ export default function HomeScreen() {
     const featured = useMemo(() => {
         if (!items || items.length === 0) return null;
         const active = items.filter(i => !isEnded(i.entry, now));
-        const released = active.filter(i => (releaseTime(i.entry) ?? 0) <= now);
+        // En acceso anticipado ya se puede instalar y jugar: cuenta como disponible
+        const released = active.filter(i => releasePhase(i.entry, now) !== 'locked');
         // Un modpack aún no lanzado o terminado solo se destaca si no hay ninguno disponible
         return released.find(i => i.entry.id === lastPlayedId || i.latest?.modpackId === lastPlayedId)
             ?? released.find(i => i.status === 'update-available')

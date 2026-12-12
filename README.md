@@ -157,7 +157,7 @@ On install or update the launcher compares the manifest with the instance (and w
 
 Older `latest.json` files with `modsUrl` / `overridesUrl` (two zips downloaded whole) are still supported; when `manifestUrl` is present it takes precedence.
 
-The modpack list lives in `index.json`. An entry can set `release_date` (ISO 8601 with time and zone) to announce a modpack before it can be downloaded: until then its icon is shown greyed out with the release date and a countdown, and installing is disabled. Entries without `release_date` are available right away.
+The modpack list lives in `index.json`. An entry can set `release_date` (ISO 8601 with time and zone), the moment its server opens. Early access starts one week before it: from then on the modpack can be downloaded and players can join the server to test it (the server keeps them in the lobby until `release_date`). Before early access its icon is shown greyed out with the early access date and a countdown, and installing is disabled. Entries without `release_date` are available right away.
 
 ```json
 {
@@ -177,7 +177,7 @@ This check runs on the player's clock, so it is a display gate only: don't uploa
 
 When a server closes, add `end_date` (same format) to its entry. From that moment it shows as finished on the home screen and moves to the end of the list; its detail screen warns that the server is closed, but the modpack can still be installed and played.
 
-Set `server_address` (`"minecraft.example.com"` or `"1.2.3.4:25570"`) to link the modpack to its server. While the modpack is open (after `release_date`, before `end_date`):
+Set `server_address` (`"minecraft.example.com"` or `"1.2.3.4:25570"`) to link the modpack to its server. While the modpack is open (from early access, one week before `release_date`, until `end_date`):
 
 - A **Join server** button above **Play** opens the game straight into that server (`--quickPlayMultiplayer` from 1.20, `--server`/`--port` before). **Play** still opens the main menu.
 - The detail screen shows who is online, a button to copy the address and the web map. Below it, the player's stats and rank on the server, plus their sessions on this computer.
